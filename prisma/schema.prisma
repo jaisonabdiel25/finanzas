@@ -1,0 +1,208 @@
+// FinanzasApp — Prisma 7 schema
+// Cliente generado con el nuevo generator `prisma-client` en lib/generated/prisma
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum Frequency {
+  MONTHLY
+  BIWEEKLY
+  WEEKLY
+  ANNUAL
+  ONE_TIME
+}
+
+enum ExpenseType {
+  RECURRING
+  ONE_TIME
+}
+
+enum DeductionType {
+  FIXED // monto fijo en USD
+  PERCENT // porcentaje (0–100) del bruto
+  VARIABLE // monto estimado en USD, editable cuando cambie (ej. ISR)
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+// ─── Auth.js (Auth.js v5 / @auth/prisma-adapter) ─────────────────────────────
+
+model User {
+  id             String    @id @default(uuid())
+  name           String?
+  email          String    @unique
+  emailVerified  DateTime?
+  image          String?
+  hashedPassword String? // solo para usuarios del proveedor Credentials
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  accounts          Account[]
+  sessions          Session[]
+  incomeCategories  IncomeCategory[]
+  incomes           Income[]
+  expenseCategories ExpenseCategory[]
+  expenses          Expense[]
+  transactions      Transaction[]
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Dominio: Finanzas ───────────────────────────────────────────────────────
+
+model IncomeCategory {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  createdAt DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomes Income[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Income {
+  id          String    @id @default(uuid())
+  userId      String
+  categoryId  String
+  name        String
+  amount      Decimal   @db.Decimal(12, 2)
+  frequency   Frequency
+  receivedAt  DateTime? // fecha / día en que se recibe
+  isRecurring Boolean   @default(true)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     IncomeCategory    @relation(fields: [categoryId], references: [id])
+  transactions Transaction[]
+  deductions   IncomeDeduction[]
+
+  @@index([userId])
+  @@index([categoryId])
+}
+
+model IncomeDeduction {
+  id        String        @id @default(uuid())
+  incomeId  String
+  name      String
+  type      DeductionType @default(FIXED)
+  value     Decimal       @db.Decimal(12, 2) // monto en USD, o % (0–100) si type=PERCENT
+  createdAt DateTime      @default(now())
+
+  income Income @relation(fields: [incomeId], references: [id], onDelete: Cascade)
+
+  @@index([incomeId])
+}
+
+model ExpenseCategory {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  budgetLimit Decimal? @db.Decimal(12, 2) // límite de presupuesto mensual
+  color       String? // color hex para gráficas
+  createdAt   DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Expense {
+  id         String      @id @default(uuid())
+  userId     String
+  categoryId String
+  name       String
+  amount     Decimal     @db.Decimal(12, 2)
+  type       ExpenseType
+  frequency  Frequency? // solo si es recurrente
+  paymentDay Int? // día del mes / quincena de pago
+  dueDate    DateTime? // fecha exacta para gastos puntuales
+  isPaid     Boolean     @default(false)
+  notes      String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     ExpenseCategory @relation(fields: [categoryId], references: [id])
+  transactions Transaction[]
+
+  @@index([userId])
+  @@index([categoryId])
+}
+
+model Transaction {
+  id         String          @id @default(uuid())
+  userId     String
+  type       TransactionType
+  categoryId String // referencia (no FK) a IncomeCategory o ExpenseCategory según `type`
+  name       String
+  amount     Decimal         @db.Decimal(12, 2)
+  date       DateTime
+  notes      String?
+  expenseId  String? // vínculo opcional a un gasto recurrente
+  incomeId   String? // vínculo opcional a un ingreso recurrente
+  createdAt  DateTime        @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expense Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  income  Income?  @relation(fields: [incomeId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([type])
+  @@index([date])
+}

@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FinanzasApp
 
-## Getting Started
+Gestión de finanzas personales multiusuario (ingresos, gastos, presupuestos y transacciones)
+en USD. Construida con Next.js 16, Prisma 7, Auth.js v5, shadcn/ui y Recharts.
 
-First, run the development server:
+## Requisitos
+
+- Node.js 20.9+
+- pnpm
+- Docker (para Postgres local) o una base de datos PostgreSQL
+
+## Puesta en marcha
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+# 1. Instalar dependencias
+pnpm install
+
+# 2. Levantar PostgreSQL (Docker) — expone el puerto host 5436
+docker compose up -d
+
+# 3. Configurar variables de entorno
+cp .env.example .env
+#   - Define AUTH_SECRET (y NEXTAUTH_SECRET). Genera uno con:
+#     node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+
+# 4. Crear el esquema en la base de datos
+pnpm db:push
+
+# 5. (Opcional) Cargar datos de demostración
+pnpm db:seed
+
+# 6. Iniciar
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre http://localhost:3000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Usuario de demostración
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Tras `pnpm db:seed`:
 
-## Learn More
+- **Email:** `demo@finanzasapp.com`
+- **Contraseña:** `demo1234`
 
-To learn more about Next.js, take a look at the following resources:
+## Google OAuth (opcional)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Define `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en `.env`. El botón "Continuar con
+Google" aparece automáticamente cuando ambas variables están presentes. Configura la URI de
+redirección `http://localhost:3000/api/auth/callback/google` en Google Cloud Console.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Despliegue (Railway)
 
-## Deploy on Vercel
+1. Crea un servicio PostgreSQL en Railway y usa su `DATABASE_URL`.
+2. Define las variables de entorno (`DATABASE_URL`, `AUTH_SECRET`, `NEXTAUTH_SECRET`,
+   `AUTH_URL`/`NEXTAUTH_URL` con la URL pública, y opcionalmente las de Google).
+3. El `postinstall` ejecuta `prisma generate`. Aplica el esquema con `pnpm db:push`
+   (o configura migraciones).
+4. Build: `pnpm build` · Start: `pnpm start`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Consulta `CLAUDE.md` para convenciones y notas técnicas del proyecto.
